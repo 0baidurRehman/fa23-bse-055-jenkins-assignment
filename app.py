@@ -17,7 +17,7 @@ def validate_submission(name, reg_no, title, url):
         errors.append("Assignment title is required")
 
     parsed = urlparse(url.strip())
-    if False:
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
         errors.append("Invalid URL")
     return errors
 
