@@ -1,0 +1,42 @@
+services:
+  controller:
+    image: jenkins/jenkins:lts-jdk21
+    container_name: fa23-bse-055-jenkins-controller
+    ports:
+      - "127.0.0.1:8081:8080"
+    cpus: 1.0
+    mem_limit: 2g
+    volumes:
+      - jenkins-home:/var/jenkins_home
+    networks:
+      - jenkins-network
+
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: fa23-bse-055-jenkins-agent
+    profiles:
+      - agent
+    cpus: 1.0
+    mem_limit: 1g
+    environment:
+      JENKINS_URL: http://controller:8080
+      JENKINS_AGENT_NAME: fa23-bse-055-linux
+      JENKINS_SECRET: ${JENKINS_SECRET:-}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    volumes:
+      - agent-workspace:/home/jenkins/agent
+    networks:
+      - jenkins-network
+
+volumes:
+  jenkins-home:
+    name: fa23-bse-055-jenkins-home
+  agent-workspace:
+    name: fa23-bse-055-agent-workspace
+
+networks:
+  jenkins-network:
+    name: fa23-bse-055-jenkins-network

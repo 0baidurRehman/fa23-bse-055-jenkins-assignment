@@ -1,0 +1,11 @@
+.venv/
+venv/
+.ci-venv/
+__pycache__/
+.pytest_cache/
+.pytest_tmp/
+*.pyc
+submissions.json
+pytest-raw.json
+test-report.json
+.env
