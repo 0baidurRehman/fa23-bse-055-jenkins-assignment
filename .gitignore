@@ -6,6 +6,8 @@ __pycache__/
 .pytest_tmp/
 *.pyc
 submissions.json
+data/
+reports/
 pytest-raw.json
 test-report.json
 .env

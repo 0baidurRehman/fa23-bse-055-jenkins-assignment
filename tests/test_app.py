@@ -4,8 +4,10 @@ import app as portal
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    # Use a temporary file so tests never touch your real submissions.json
-    monkeypatch.setattr(portal, "DATA_FILE", str(tmp_path / "test_submissions.json"))
+    # Use a temporary directory so tests never touch the portal's real data
+    test_dir = tmp_path / "data"
+    monkeypatch.setattr(portal, "DATA_DIR", str(test_dir))
+    monkeypatch.setattr(portal, "DATA_FILE", str(test_dir / "test_submissions.json"))
     portal.app.config["TESTING"] = True
     return portal.app.test_client()
 

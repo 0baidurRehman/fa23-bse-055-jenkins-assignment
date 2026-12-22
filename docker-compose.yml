@@ -28,6 +28,7 @@ services:
       JENKINS_AGENT_WORKDIR: /home/jenkins/agent
     volumes:
       - agent-workspace:/home/jenkins/agent
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - jenkins-network
 

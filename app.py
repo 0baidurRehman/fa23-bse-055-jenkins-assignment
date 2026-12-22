@@ -1,10 +1,12 @@
 import json
 import os
 from urllib.parse import urlparse
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
-DATA_FILE = "submissions.json"
+
+DATA_DIR = os.environ.get("DATA_DIR", "data")
+DATA_FILE = os.path.join(DATA_DIR, "submissions.json")
 
 
 def validate_submission(name, reg_no, title, url):
@@ -25,15 +27,29 @@ def validate_submission(name, reg_no, title, url):
 def load_submissions():
     if not os.path.exists(DATA_FILE):
         return []
-    with open(DATA_FILE, "r") as f:
+    with open(DATA_FILE, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 def save_submission(data):
+    parent_dir = os.path.dirname(DATA_FILE)
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
     subs = load_submissions()
     subs.append(data)
-    with open(DATA_FILE, "w") as f:
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(subs, f, indent=2)
+
+
+@app.route("/health", methods=["GET"])
+def health():
+    try:
+        parent_dir = os.path.dirname(DATA_FILE)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        return jsonify({"status": "ok", "data_file": DATA_FILE}), 200
+    except OSError as exc:
+        return jsonify({"status": "error", "detail": str(exc)}), 500
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -65,4 +81,6 @@ def index():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", "5000"))
+    debug = os.environ.get("FLASK_DEBUG", "false").lower() == "true"
+    app.run(host="0.0.0.0", port=port, debug=debug)

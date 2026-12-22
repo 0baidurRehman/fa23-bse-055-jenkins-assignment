@@ -1,51 +1,103 @@
-# Assignment Submission Portal – Jenkins CI
+# Assignment Submission Portal — Containerised CI/CD (CSC418 DevOps Lab Final)
 
-**Student:** Obaid Ur Rehman  
-**Registration Number:** FA23-BSE-055  
-**Course:** CSC418 – DevOps for Cloud Computing
+Student: **Obaid ur Rehman** (`FA23-BSE-055`)  
+Course: **CSC418 DevOps** — COMSATS University Islamabad, Attock Campus  
+Teacher: **Mr. Muhammad Kamram**
 
-## Project Overview
+This repository contains the Flask Assignment Submission Portal containerised with **Docker** and **Docker Compose**, with an automated **Jenkins CI/CD pipeline** that builds, tests inside containers, pushes to Docker Hub, deploys locally with a named volume, and verifies container health.
 
-This project is a Flask-based Assignment Submission Portal that validates student information and submission URLs. Jenkins automates the testing process whenever changes are pushed to GitHub.
+---
 
-## Local Setup
+## Configuration (Environment Variables)
 
-1. Create a Python virtual environment: `python -m venv .venv`
-2. Install dependencies: `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`
-3. Run the application: `.\.venv\Scripts\python.exe app.py`
-4. Open http://localhost:5000.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATA_DIR` | `data` (`/data` in Docker) | Directory containing `submissions.json` |
+| `PORT` | `5000` | Port Flask binds to on `0.0.0.0` |
+| `FLASK_DEBUG` | `false` | Enables Flask debug mode only when set to `true` |
 
-## Automated Testing
+Health endpoint: `GET /health` → returns HTTP `200` with `{"status": "ok", "data_file": "..."}`.
 
-Run `.\.venv\Scripts\python.exe -m pytest -v`.
+---
 
-The tests cover valid submissions, missing registration numbers and invalid URLs.
+## Method 1: Dockerfile (`docker build` / `docker run`)
 
-## Jenkins Setup
+```powershell
+# Build the image
+docker build -t assignment-portal:local .
 
-1. Start Docker Desktop.
-2. Run `docker compose up -d controller`.
-3. Open http://localhost:8081.
-4. Set the Controller executors to zero.
-5. Create a permanent Agent named `fa23-bse-055-linux` with one executor and the same label.
-6. Set the Agent workspace to `/home/jenkins/agent`.
-7. Set the JENKINS_SECRET environment variable using the Agent connection secret.
-8. Start the Agent using `docker compose --profile agent up -d --build agent`.
+# Run the portal with a named volume for persistence
+docker run -d --name assignment-portal `
+  -p 5000:5000 `
+  -e DATA_DIR=/data `
+  -e PORT=5000 `
+  -v fa23-bse-055-portal-data:/data `
+  assignment-portal:local
 
-## Report Receiver
+# Run the automated tests inside a temporary container (isolated storage)
+docker run --rm -e DATA_DIR=/tmp/test-data assignment-portal:local `
+  pytest -v --basetemp=/tmp/pytest_tmp
 
-Run `.\.venv\Scripts\python.exe receiver.py` on the host computer before starting the pipeline.
+# Prove persistence
+# 1. Open http://localhost:5000 and save a submission
+# 2. Remove the container:
+docker rm -f assignment-portal
+# 3. Start a new container using the same image and named volume:
+docker run -d --name assignment-portal -p 5000:5000 -v fa23-bse-055-portal-data:/data assignment-portal:local
+# 4. Reload http://localhost:5000 — the saved submission is still listed.
+```
 
-The receiver listens on port 5001 and stores test results in test-report.json.
+---
 
-## Pipeline Stages
+## Method 2: Docker Compose (`compose.yaml`)
 
-1. Checkout
-2. Environment Check
-3. Install Dependencies
-4. Test
-5. Generate Report
-6. Archive Artifacts
-7. Send Report
+```powershell
+# Start the portal (builds from Dockerfile if needed)
+docker compose -f compose.yaml up -d --build portal
 
-The pipeline uses SCM polling to detect GitHub changes. Failed tests mark the build as failed while allowing report generation, archiving and delivery to continue.
+# Run the automated tests inside the Compose test service
+docker compose -f compose.yaml run --rm tests
+
+# Prove persistence across down / up
+docker compose -f compose.yaml down
+docker compose -f compose.yaml up -d portal
+```
+
+> **Note:** `docker compose down` stops and removes containers and networks, but **preserves** the named volume (`fa23-bse-055-portal-data`).  
+> `docker compose down -v` **also deletes** the named volume and permanently removes all saved submissions.
+
+Inspect the named volume:
+
+```powershell
+docker volume ls
+docker volume inspect fa23-bse-055-portal-data
+```
+
+---
+
+## Jenkins Controller & Agent Setup (`docker-compose.yml`)
+
+The Jenkins Controller and Agent run separately using `docker-compose.yml`. The Agent image (`Dockerfile.agent`) includes the Docker CLI, Compose plugin, and mounts `/var/run/docker.sock` so the pipeline can run Docker builds, containerised tests, Docker Hub pushes, and Compose deployments.
+
+```powershell
+# Start controller
+docker compose -f docker-compose.yml up -d controller
+
+# Build and start agent (requires JENKINS_SECRET)
+$env:JENKINS_SECRET="<secret-from-jenkins-node-page>"
+docker compose -f docker-compose.yml --profile agent up -d --build agent
+```
+
+---
+
+## Jenkins Pipeline Stages (`Jenkinsfile`)
+
+1. **Checkout** — Checks out source from GitHub and tags image with `<short-sha>-<build-number>`.
+2. **Docker Check** — Prints `docker version` and `docker compose version`.
+3. **Build** — Builds the portal image from `Dockerfile`.
+4. **Test with Docker** — Runs `pytest` inside a container from the built image (`DATA_DIR=/tmp/test-data`), copies JUnit XML out, and removes the temporary container.
+5. **Test with Compose** — Runs the same tests via the `tests` service in `compose.yaml`, copies JUnit XML out, and removes the temporary container.
+6. **Push to Docker Hub** *(Bonus 1)* — Logs in using Jenkins credential `dockerhub-creds` (`--password-stdin`, never printed), tags with commit SHA and `latest`, pushes, and logs out.
+7. **Deploy** — Runs `docker compose -f compose.yaml up -d --no-build portal` attached to `fa23-bse-055-portal-data`.
+8. **Health Check** *(Bonus 2)* — Waits for container health status `healthy` and verifies HTTP `200` on `GET /health`; fails the build if unhealthy.
+9. **Post Actions** — Always publishes JUnit reports (`reports/*.xml`) and removes temporary test containers.
