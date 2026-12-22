@@ -97,7 +97,8 @@ docker compose -f docker-compose.yml --profile agent up -d --build agent
 3. **Build** — Builds the portal image from `Dockerfile`.
 4. **Test with Docker** — Runs `pytest` inside a container from the built image (`DATA_DIR=/tmp/test-data`), copies JUnit XML out, and removes the temporary container.
 5. **Test with Compose** — Runs the same tests via the `tests` service in `compose.yaml`, copies JUnit XML out, and removes the temporary container.
-6. **Push to Docker Hub** *(Bonus 1)* — Logs in using Jenkins credential `dockerhub-creds` (`--password-stdin`, never printed), tags with commit SHA and `latest`, pushes, and logs out.
+6. **Push to Docker Hub** *(Bonus 1)* — Logs in using Jenkins credential `dockerhub-creds` (`--password-stdin`, never printed), tags with commit SHA and `latest`, pushes, and logs out.  
+   Image URL: https://hub.docker.com/r/malik365/assignment-portal/tags
 7. **Deploy** — Runs `docker compose -f compose.yaml up -d --no-build portal` attached to `fa23-bse-055-portal-data`.
 8. **Health Check** *(Bonus 2)* — Waits for container health status `healthy` and verifies HTTP `200` on `GET /health`; fails the build if unhealthy.
 9. **Post Actions** — Always publishes JUnit reports (`reports/*.xml`) and removes temporary test containers.
